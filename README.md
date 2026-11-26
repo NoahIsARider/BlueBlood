@@ -1,5 +1,7 @@
 # Blue Blood
 
+> **Status: in development.** A Godot 4 vertical slice, not a finished game. The five screens and the weekly quota run end to end; what comes after the first week does not yet, the endings are open work, and the art is a first pass.
+
 A door-to-door salesman on a freight habitat. You carry a case of small remedies,
 a leather book, and a weekly quota. People pay when they can and owe you when they
 cannot, and the chalk in your book does not fade.
