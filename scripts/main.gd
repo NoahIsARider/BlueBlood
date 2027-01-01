@@ -5,12 +5,12 @@ extends Node2D
 #   MAP     the same map lifted off the desk, pins choose where to go
 #   PLACE   empty painted room + a portrait standing in it + dialogue and choices
 #   LEDGER  the painted book over a dimmed world, live numbers on the lines
-# Nothing here draws a component: every surface is an image from art/.
+# The printed furniture is shared across the painted surfaces.
 
 const GOODS := [
 	{"id": "syrup", "name": "COUGH BALM", "price": 0.55, "tags": ["sick"]},
 	{"id": "iron", "name": "IRON AMPOULES", "price": 0.75, "tags": ["tired", "sick"]},
-	{"id": "salve", "name": "JOINT SALVE", "price": 0.45, "tags": ["work"]},
+	{"id": "salve", "name": "JOINT SALVE", "price": 0.45, "tags": ["work", "pain"]},
 	{"id": "wash", "name": "BREATH TABS", "price": 0.70, "tags": ["pride"]},
 	{"id": "soap", "name": "SCRUB BLOCK", "price": 0.30, "tags": ["clean", "kids"]},
 	{"id": "berry", "name": "BERRY CORDIAL", "price": 0.50, "tags": ["kids", "comfort"]},
@@ -45,7 +45,7 @@ const PEOPLE := [
 		"pride": "She keeps this room neat. It is all she has to keep."},
 	 "beat": {"at": 2, "text": "The jar of coppers is on the shelf with the lid off. She does not put the lid back while you are looking.",
 		"opts": [{"label": "pretend not to see it", "trust": 1, "flag": ""},
-				 {"label": "offer a discount", "trust": 0, "flag": "discount"}]}},
+				 {"label": "offer five cents off each item", "trust": 0, "flag": "discount"}]}},
 	{"id": "rok", "name": "ROK", "berth": 31, "door": "berth_c", "por": "rok",
 	 "cash": 0.35, "trust": 2, "owes": 2.20, "wants": ["comfort", "lonely"],
 	 "greets": ["Leave it open. It is cold in here either way.",
@@ -140,7 +140,7 @@ var desk_layer: Control
 var map_layer: Control
 var place_layer: Control
 var ledger_layer: Control
-var hot_label: Label
+var desk_targets: Array[Button] = []
 var place_bg: TextureRect
 var place_por: TextureRect
 var cap: Label
@@ -153,7 +153,6 @@ var end_body: Label
 var led_left: Label
 var led_right: Label
 var toast: Label
-var hint_on := true
 var at_who := -1
 var acts := 0
 var sheet_rect := Vector2(1920, 1080)
@@ -161,7 +160,10 @@ var door_i := 0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var testing := args.has("--selftest") or args.has("--flowtest") or args.has("--savetest")
+	var testing := args.has("--selftest") or args.has("--flowtest") or args.has("--shot") or args.has("--clicktest")
+	if args.has("--playtest") or args.has("--savetest") or args.has("--routetest"):
+		save_path = "res://.godot/blueblood_test_%d.json" % OS.get_process_id()
+		testing = false
 	suppress_save = testing
 	_reset()
 	if not testing:
@@ -169,7 +171,11 @@ func _ready() -> void:
 	_build()
 	_show_desk()
 	for a in args:
-		if a == "--map":
+		if a == "--samples":
+			_show_case()
+		elif a == "--radio":
+			_show_comms()
+		elif a == "--map":
 			_show_map()
 		elif a == "--ledger":
 			_show_ledger()
@@ -212,6 +218,8 @@ func _ready() -> void:
 		elif a == "--pitch":
 			_goto_place(0)
 			_pitch(at_who)
+	if args.has("--routetest"):
+		_route_test()
 	if args.has("--playtest"):
 		_playtest()
 	if args.has("--clicktest"):
@@ -434,7 +442,7 @@ func _clicktest() -> void:
 			ev.pressed = pressed
 			ev.position = at
 			ev.global_position = at
-			get_viewport().push_input(ev)
+			get_viewport().push_input(ev, true)
 			await get_tree().process_frame
 		await get_tree().process_frame
 		var fired := acts > before
@@ -580,8 +588,6 @@ func _build() -> void:
 	var ui := _layer(6)
 
 	_art(desk_layer, "res://art/ui/desk.png")
-	hot_label = _text(desk_layer, 30, Color(1, 0.96, 0.88))
-	hot_label.modulate.a = 0.0
 
 	cap = _text(ui, 28, Color(1, 0.95, 0.88))
 	cap.position = Vector2(48, 30)
@@ -597,6 +603,7 @@ func _build() -> void:
 	_build_place()
 	_build_ledger()
 	_build_end()
+	_fit_out(ui)
 
 func _layer(n: int) -> Control:
 	var cl := CanvasLayer.new()
@@ -630,7 +637,7 @@ func _text(parent_: Control, size: int, col: Color) -> Label:
 
 
 # ------------------------------------------------------------ save
-const SAVE_PATH := "user://blueblood_save.json"
+var save_path := "user://blueblood_save.json"
 
 var suppress_save := false
 
@@ -640,23 +647,23 @@ func _save() -> void:
 	var people := []
 	for p in st["people"]:
 		people.append({"id": p["id"], "cash": p["cash"], "trust": p["trust"], "owes": p["owes"],
-			"visits": p["visits"], "beat_done": p["beat_done"], "flags": p["flags"]})
-	var data := {"version": 1, "day": st["day"], "hour": st["hour"], "week": st["week"],
+			"visits": p["visits"], "beat_done": p["beat_done"], "flags": p["flags"], "helped": p["helped"]})
+	var data := {"version": 2, "posted": st.get("posted", 0), "day": st["day"], "hour": st["hour"], "week": st["week"],
 		"quota": st["quota"], "delivered": st["delivered"], "pocket": st["pocket"],
 		"stock": st["stock"], "people": people, "ledger": st["ledger"],
 		"advanced": st.get("advanced", 0.0), "ended": st.get("ended", false)}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "	"))
 		f.close()
 
 func _has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(save_path)
 
 func _load() -> bool:
 	if not _has_save():
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(save_path, FileAccess.READ)
 	if not f:
 		return false
 	var txt := f.get_as_text()
@@ -665,6 +672,8 @@ func _load() -> bool:
 	if typeof(data) != TYPE_DICTIONARY:
 		return false
 	_reset()
+	st["posted"] = int(data.get("posted", 0))
+	st["ended"] = bool(data.get("ended", false))
 	st["day"] = int(data.get("day", 1))
 	st["hour"] = int(data.get("hour", 0))
 	st["week"] = int(data.get("week", 1))
@@ -685,13 +694,14 @@ func _load() -> bool:
 				p["visits"] = int(saved.get("visits", 0))
 				p["beat_done"] = bool(saved.get("beat_done", false))
 				p["flags"] = saved.get("flags", [])
+				p["helped"] = saved.get("helped", [])
 	var led = data.get("ledger", [])
 	st["ledger"] = led if typeof(led) == TYPE_ARRAY else []
 	return true
 
 func _wipe() -> void:
 	if _has_save():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	_reset()
 	_save()
 	_show_desk()
@@ -706,12 +716,9 @@ func _build_desk_hotspots() -> void:
 		b.position = Vector2(r.position.x * 1920.0, r.position.y * 1080.0)
 		b.size = Vector2(r.size.x * 1920.0, r.size.y * 1080.0)
 		var sid := String(h["id"])
-		var lab := String(h["label"])
-		b.mouse_entered.connect(func() -> void: _label_on(lab, b))
-		b.mouse_exited.connect(func() -> void: hot_label.modulate.a = 0.0)
 		b.pressed.connect(func() -> void:
-			hint_on = false
 			_desk_action(sid))
+		desk_targets.append(b)
 		desk_layer.add_child(b)
 
 func _debug_boxes() -> void:
@@ -726,14 +733,6 @@ func _debug_boxes() -> void:
 		var tag := _text(desk_layer, 22, Color(1, 0.95, 0.4))
 		tag.text = String(h["id"])
 		tag.position = box.position + Vector2(8, 4)
-
-func _label_on(lab: String, box: Control) -> void:
-	hot_label.text = lab
-	hot_label.size = Vector2(box.size.x, box.size.y)
-	hot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hot_label.position = box.position
-	hot_label.modulate.a = 1.0
 
 func _desk_action(id: String) -> void:
 	acts += 1
@@ -752,6 +751,9 @@ func _desk_action(id: String) -> void:
 			_say("pocket %.2f, and %.2f still short this week." % [st["pocket"], max(0.0, float(st["quota"]) - float(st["delivered"]))])
 
 func _show_desk() -> void:
+	if fade:
+		fade.kill()
+	toast.modulate.a = 0.0
 	screen = "desk"
 	cap.visible = true
 	if end_layer:
@@ -760,29 +762,16 @@ func _show_desk() -> void:
 	map_layer.visible = false
 	place_layer.visible = false
 	ledger_layer.visible = false
-	cap.text = "DAY %d   ·   HOUR %d/4   ·   WEEK %d   ·   %.2f / %.0f%s" % [
-		st["day"], st["hour"], st["week"], st["delivered"], st["quota"],
-		"
-(pick something up off the desk)" if hint_on else ""]
-
-func _show_case() -> void:
-	var lines := []
-	for g in GOODS:
-		lines.append("%s %d" % [g["name"], int(st["stock"][g["id"]])])
-	_say("  ·  ".join(lines))
-
-func _show_comms() -> void:
-	var lines := []
-	for p in st["people"]:
-		var tail := ""
-		if float(p["owes"]) > 0.0:
-			tail = " owes %.2f" % p["owes"]
-		lines.append("%s, berth %d — %s%s" % [p["name"], p["berth"], _condition(p), tail])
-	_say("  |  ".join(lines))
+	tray.hide()
+	cap.text = "BLUE BLOOD    /    RING 03"
+	_update_strip()
 
 func _say(t: String) -> void:
+	if fade:
+		fade.kill()
 	toast.text = t
-	var tw := create_tween()
+	fade = create_tween()
+	var tw := fade
 	tw.tween_property(toast, "modulate:a", 1.0, 0.12)
 	tw.tween_interval(3.6)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.6)
@@ -819,6 +808,7 @@ func _build_map() -> void:
 		pin.size = Vector2(220, 46)
 		var idx := i
 		pin.pressed.connect(func() -> void: _goto_place(idx))
+		Print.button(pin, 21)
 		map_layer.add_child(pin)
 
 	var back := Button.new()
@@ -828,6 +818,7 @@ func _build_map() -> void:
 	back.add_theme_color_override("font_color", Color(1, 0.9, 0.75, 0.75))
 	back.position = Vector2(250, 986)
 	back.pressed.connect(_show_desk)
+	Print.button(back, 22)
 	map_layer.add_child(back)
 
 
@@ -885,18 +876,23 @@ func _show_end() -> void:
 	map_layer.visible = false
 	place_layer.visible = false
 	ledger_layer.visible = false
+	screen = "ending"
 	end_layer.visible = true
 	cap.visible = false
+	_update_strip()
 	toast.modulate.a = 0.0
 
 func _show_map() -> void:
+	tray.hide()
 	screen = "map"
 	cap.visible = true
 	desk_layer.visible = false
 	map_layer.visible = true
-	cap.text = "WHERE TO   ·   DAY %d   ·   %.2f / %.0f" % [st["day"], st["delivered"], st["quota"]]
+	cap.text = "RING 03    /    ROUTE MAP"
+	_update_strip()
 
 func _goto_place(i: int) -> void:
+	tray.hide()
 	cap.visible = true
 	var pl: Dictionary = PLACES[i]
 	at_who = _who_here(String(pl["id"]))
@@ -927,6 +923,7 @@ func _goto_place(i: int) -> void:
 			_show_beat(at_who)
 		else:
 			_speak(_greet_line(p), p)
+		_save()
 	else:
 		place_por.visible = false
 		match String(pl["id"]):
@@ -935,14 +932,15 @@ func _goto_place(i: int) -> void:
 			"home":
 				_home_menu()
 			"hub":
-				if _avg_care() >= 1.5:
-					_say_at("Two passages, one going down to the lift. Somebody has put a blanket on the bench and a row of plants in cut-down tins. The board is full.")
-				else:
-					_say_at("Two passages, one going down to the lift. Somebody chalked a tally by the hatch and rubbed half of it out.")
+				_notice()
 			"lift":
-				_say_at("The cage is down. It smells of oil and somebody's dinner.")
+				_say_at("The cage is down. It smells of oil and somebody's dinner. A folded note is caught in the grille.")
+				dlg_opts.add_child(_opt("Read the junction notice", func(): _goto_place(1)))
+				dlg_opts.add_child(_opt("Ride up to the doors", func(): _goto_place(0)))
 			_:
 				_say_at("")
+
+	_update_strip()
 
 func _who_here(place: String) -> int:
 	if place != "berth_a":
@@ -976,22 +974,22 @@ func _build_place() -> void:
 
 	# text and choices share one column, so long lines push the choices down
 	dlg_col = VBoxContainer.new()
-	dlg_col.position = Vector2(96, 560)
-	dlg_col.size = Vector2(1000, 496)
+	dlg_col.position = Vector2(64, 128)
+	dlg_col.size = Vector2(1040, 900)
 	dlg_col.alignment = BoxContainer.ALIGNMENT_END
 	dlg_col.add_theme_constant_override("separation", 14)
 	place_layer.add_child(dlg_col)
 
 	dlg_text = _text(dlg_col, 30, Color(1, 0.96, 0.9))
 	dlg_text.autowrap_mode = TextServer.AUTOWRAP_WORD
-	dlg_text.custom_minimum_size = Vector2(1000, 0)
+	dlg_text.custom_minimum_size = Vector2(1040, 0)
 	dlg_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	dlg_opts = GridContainer.new()
 	dlg_opts.columns = 1
-	dlg_opts.custom_minimum_size = Vector2(1000, 0)
+	dlg_opts.custom_minimum_size = Vector2(1040, 0)
 	dlg_opts.add_theme_constant_override("h_separation", 24)
-	dlg_opts.add_theme_constant_override("v_separation", 2)
+	dlg_opts.add_theme_constant_override("v_separation", 9)
 	dlg_col.add_child(dlg_opts)
 
 	var back := Button.new()
@@ -1001,6 +999,7 @@ func _build_place() -> void:
 	back.add_theme_color_override("font_color", Color(1, 0.9, 0.75, 0.7))
 	back.position = Vector2(1650, 30)
 	back.pressed.connect(_show_desk)
+	Print.button(back, 22)
 	place_layer.add_child(back)
 
 func _opt(text: String, cb: Callable) -> Button:
@@ -1008,13 +1007,9 @@ func _opt(text: String, cb: Callable) -> Button:
 	b.flat = true
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(462, 40)
-	b.add_theme_font_size_override("font_size", 23)
-	b.add_theme_color_override("font_color", Color(0.88, 0.87, 0.82))
-	b.add_theme_color_override("font_hover_color", Color(1, 0.82, 0.5))
-	b.add_theme_color_override("font_focus_color", Color(1, 0.82, 0.5))
-	b.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.03, 0.9))
-	b.add_theme_constant_override("outline_size", 5)
+	b.custom_minimum_size = Vector2(470, 56)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Print.button(b)
 	b.pressed.connect(cb)
 	return b
 
@@ -1025,9 +1020,14 @@ func _layout_opts(cols: int) -> void:
 func _clear_opts() -> void:
 	_layout_opts(1)
 	for c in dlg_opts.get_children():
+		dlg_opts.remove_child(c)
 		c.queue_free()
 
 func _greet_line(p: Dictionary) -> String:
+	if int(p.visits) % 4 == 0:
+		for key in p.flags:
+			if RETURN_LINES.has(key):
+				return RETURN_LINES[key]
 	var gs: Array = p["greets"]
 	if gs.is_empty():
 		return ""
@@ -1036,7 +1036,6 @@ func _greet_line(p: Dictionary) -> String:
 func _show_beat(who: int) -> void:
 	var p: Dictionary = st["people"][who]
 	var beat: Dictionary = p["beat"]
-	p["beat_done"] = true
 	dlg_text.text = "%s
 — %s" % [String(beat["text"]), p["name"]]
 	_clear_opts()
@@ -1046,6 +1045,7 @@ func _show_beat(who: int) -> void:
 
 func _beat_take(who: int, opt: Dictionary) -> void:
 	var p: Dictionary = st["people"][who]
+	p["beat_done"] = true
 	p["trust"] = clampi(int(p["trust"]) + int(opt["trust"]), 0, 5)
 	var flag := String(opt["flag"])
 	if flag != "":
@@ -1092,7 +1092,6 @@ func _ask_debt(who: int) -> void:
 	dlg_opts.add_child(_opt("leave", func() -> void: _show_desk()))
 
 func _collect(who: int) -> void:
-	_save()
 	var p: Dictionary = st["people"][who]
 	var owed := float(p["owes"])
 	var cash := float(p["cash"])
@@ -1115,20 +1114,33 @@ func _collect(who: int) -> void:
 	dlg_opts.add_child(_opt("go on", func() -> void: _show_desk()))
 	dlg_opts.add_child(_opt("knock at the next door", func() -> void: _next_door()))
 
-func _pitch(who: int) -> void:
-	var p: Dictionary = st["people"][who]
-	dlg_text.text = "%s waits.\nThe case holds what you carried out this morning." % p["name"]
+func _quote(who: int, g: Dictionary) -> float:
+	var discount := 0.05 if st.people[who].flags.has("discount") else 0.0
+	return snappedf(float(g.price) - discount, 0.01)
+
+func _pitch(who: int, giving := false) -> void:
+	var p: Dictionary = st.people[who]
+	dlg_text.text = "Choose a gift for %s. No money changes hands." % p.name if giving else "%s waits.    /    Price per item    /    1 hour" % p.name
 	_clear_opts()
 	_layout_opts(2)
-	for g in GOODS:
-		if int(st["stock"][g["id"]]) <= 0:
-			continue
-		var gid := String(g["id"])
-		dlg_opts.add_child(_opt("%s   %.2f" % [g["name"], g["price"]], func() -> void: _offer(who, gid)))
-	dlg_opts.add_child(_opt("give it away, ask nothing", func() -> void: _gift(who)))
+	for i in GOODS.size():
+		var g: Dictionary = GOODS[i]
+		var gid: String = g.id
+		var b := _opt("%s    %.2f    ×%d" % [g.name, _quote(who,g), st.stock[gid]], func():
+			if giving:
+				_gift(who, gid)
+			else:
+				_offer(who, gid))
+		Print.sample(b,i)
+		b.disabled = st.stock[gid] <= 0
+		b.tooltip_text = USES[i]
+		dlg_opts.add_child(b)
+	dlg_opts.add_child(_opt("Sell instead" if giving else "Choose a gift", func(): _pitch(who, not giving)))
+	dlg_opts.add_child(_opt("Close the case", func(): _speak(_greet_line(p),p)))
 
 func _offer(who: int, gid: String) -> void:
-	_save()
+	if st.stock.get(gid,0) <= 0:
+		return
 	var p: Dictionary = st["people"][who]
 	var g := {}
 	for x in GOODS:
@@ -1139,9 +1151,9 @@ func _offer(who: int, gid: String) -> void:
 	for t in g["tags"]:
 		if p["wants"].has(t):
 			fit += 3
-			if hit == "":
+			if hit == "" or (p.helped.has(hit) and not p.helped.has(t)):
 				hit = String(t)
-	var price: float = float(g["price"])
+	var price: float = _quote(who,g)
 	var cash: float = float(p["cash"])
 	var line := ""
 	if fit >= 3 and cash >= price:
@@ -1201,23 +1213,30 @@ func _avg_care() -> float:
 		t += float(_care(p))
 	return t / max(1.0, float(st["people"].size()))
 
-func _gift(who: int) -> void:
-	_save()
-	var p: Dictionary = st["people"][who]
+func _gift(who: int, gid := "") -> void:
+	if gid == "":
+		for item in st.stock:
+			if st.stock[item] > 0:
+				gid = item
+				break
+	if st.stock.get(gid,0) <= 0:
+		return
+	var p: Dictionary = st.people[who]
+	st.stock[gid] -= 1
 	_note_care(p, "gift")
-	p["trust"] = min(5, int(p["trust"]) + 2)
-	for gid in st["stock"]:
-		if int(st["stock"][gid]) > 0:
-			st["stock"][gid] = int(st["stock"][gid]) - 1
-			break
+	p.trust = mini(5, int(p.trust) + 2)
 	_tick()
 	_after("You hand it over and say nothing about money. %s looks at the floor." % p["name"], p)
 
 func _after(line: String, p: Dictionary) -> void:
+	if screen != "place":
+		if screen == "desk" and int(st.day) % 7 != 1:
+			_say("Day %d    /    %s" % [st.day, line.split("\n")[-1]])
+		return
 	dlg_text.text = line
 	_clear_opts()
 	dlg_opts.add_child(_opt("go on", func() -> void: _show_desk()))
-	dlg_opts.add_child(_opt("stay a moment", func() -> void: _speak(String(p["greet"]), p)))
+	dlg_opts.add_child(_opt("stay a moment", func() -> void: _speak(_greet_line(p), p)))
 	dlg_opts.add_child(_opt("knock at the next door", func() -> void: _next_door()))
 
 func _bay_menu() -> void:
@@ -1227,13 +1246,21 @@ func _bay_menu() -> void:
 	dlg_text.text = "The clerk does not look up from the clipboard.
 \"Drawn against your account, same as everyone. Sign here.\"
 — THE DEPOT CLERK"
+	_depot_stock()
+
+func _depot_stock() -> void:
 	_clear_opts()
 	_layout_opts(2)
-	for g in GOODS:
-		var gid := String(g["id"])
+	for i in GOODS.size():
+		var g: Dictionary = GOODS[i]
+		var gid: String = g.id
 		var cost := cost_of(g)
-		dlg_opts.add_child(_opt("%s  x2   %.2f" % [g["name"], cost], func() -> void: _buy(gid, cost)))
-	dlg_opts.add_child(_opt("nothing today", func() -> void: _show_desk()))
+		var b := _opt("%s  +2    %.2f" % [g.name, cost], func(): _buy(gid,cost))
+		Print.sample(b,i)
+		b.tooltip_text = "%d in case" % st.stock[gid]
+		dlg_opts.add_child(b)
+	dlg_opts.add_child(_opt("Done    /    Back to desk", _show_desk))
+	Print.label(dlg_opts, "Credit used    %.2f / %.2f" % [st.advanced, st.quota * 1.5], Vector2.ZERO, 24, Print.BRASS)
 
 func cost_of(g: Dictionary) -> float:
 	return snappedf(float(g["price"]) * 0.4, 0.01)
@@ -1243,7 +1270,8 @@ func _buy(gid: String, cost: float) -> void:
 		st["advanced"] = float(st.get("advanced", 0.0)) + cost
 		st["stock"][gid] = int(st["stock"][gid]) + 2
 		_tick()
-		_save()
+		if screen != "place":
+			return
 		_refresh_after_buy("%s into the case. Charged to your account, not paid for." % _good_name(gid))
 	else:
 		_refresh_after_buy("Your account is at its limit. The clerk says nothing, which is the company's way of saying it.")
@@ -1257,12 +1285,7 @@ func _good_name(gid: String) -> String:
 func _refresh_after_buy(line: String) -> void:
 	dlg_text.text = line + "
 — THE DEPOT CLERK"
-	_clear_opts()
-	for g in GOODS:
-		var gid := String(g["id"])
-		var cost := cost_of(g)
-		dlg_opts.add_child(_opt("%s  x2   %.2f" % [g["name"], cost], func() -> void: _buy(gid, cost)))
-	dlg_opts.add_child(_opt("done, back to the desk", func() -> void: _show_desk()))
+	_depot_stock()
 
 func _home_menu() -> void:
 	dlg_text.text = "Your own room. The book is on the desk and the case is by the door.\nDay %d, hour %d of four." % [st["day"], st["hour"]]
@@ -1289,12 +1312,15 @@ func _build_ledger() -> void:
 	led_right = _ink(ledger_layer, Vector2(1032, 186), Vector2(410, 780))
 
 	var wipe := Button.new()
-	wipe.flat = true
+	Print.button(wipe,21)
 	wipe.text = "burn the book and start again"
-	wipe.add_theme_font_size_override("font_size", 19)
-	wipe.add_theme_color_override("font_color", Color(0.62, 0.28, 0.22, 0.75))
 	wipe.position = Vector2(1180, 1000)
-	wipe.pressed.connect(_wipe)
+	var confirm := ConfirmationDialog.new()
+	confirm.title = "Start again?"
+	confirm.dialog_text = "Erase this route and all four weeks of progress?"
+	confirm.confirmed.connect(_wipe)
+	ledger_layer.add_child(confirm)
+	wipe.pressed.connect(func(): confirm.popup_centered())
 	ledger_layer.add_child(wipe)
 
 	var back := Button.new()
@@ -1304,6 +1330,7 @@ func _build_ledger() -> void:
 	back.add_theme_color_override("font_color", Color(1, 0.92, 0.8, 0.8))
 	back.position = Vector2(240, 1000)
 	back.pressed.connect(_show_desk)
+	Print.button(back, 22)
 	ledger_layer.add_child(back)
 
 func _ink(parent_: Control, pos: Vector2, size: Vector2) -> Label:
@@ -1317,8 +1344,10 @@ func _ink(parent_: Control, pos: Vector2, size: Vector2) -> Label:
 	return l
 
 func _show_ledger() -> void:
+	tray.hide()
 	screen = "ledger"
 	cap.visible = false
+	_update_strip()
 	_draw_ledger()
 	desk_layer.visible = false
 	map_layer.visible = false
@@ -1335,20 +1364,30 @@ ADVANCED   %.2f" % [
 	var any := false
 	for p in st["people"]:
 		if float(p["owes"]) > 0.0:
-			r += "%-9s %5.2f\n" % [String(p["name"]).split(" ")[0], p["owes"]]
+			r += "%-9s %5.2f\n" % [String(p["name"]).split(" ")[-1], p["owes"]]
 			any = true
 	if not any:
 		r += "nothing owed.\nnot yet."
-	led_right.text = r
+	led_right.text = r + "\nTOTAL   %.2f" % _total_owed()
+	if st.week <= NOTES.size():
+		var note: Array = NOTES[int(st.week)-1]
+		var status := "Delivered" if st.get("posted",0) == st.week else "At the junction"
+		led_left.text += "\n\nBOARD   /   %s\n%s\n%s" % [status, note[2], _good_name(note[0])]
+	led_right.text += "\n\nCALLS"
+	for person in st.people:
+		led_right.text += "\n%02d    %s    %d" % [person.berth,person.name,person.visits]
 
 # ------------------------------------------------------------ time
 func _tick() -> void:
 	st["hour"] = int(st["hour"]) + 1
 	if int(st["hour"]) >= 4:
 		_end_day()
+	else:
+		_save()
+		_update_strip()
 
 func _end_day() -> void:
-	_save()
+	var made: bool = float(st.delivered) + 0.00001 >= float(st.quota)
 	st["day"] = int(st["day"]) + 1
 	st["hour"] = 0
 	for p in st["people"]:
@@ -1363,10 +1402,10 @@ func _end_day() -> void:
 			_save()
 			_show_end()
 			return
+	_save()
 	var week_over: bool = int(st["hour"]) == 0 and int(st["day"]) % 7 == 1
 	_show_desk()
 	if week_over:
-		var made := float(st["delivered"]) >= float(st["quota"])
 		_say("the week closes. %s" % ("the number is made. the company says nothing, which is praise." if made else "short. it goes in a letter, and the letter goes in a file."))
 	else:
 		_say("day %d. %.2f of %.0f. the station does not care either way." % [st["day"], st["delivered"], st["quota"]])
@@ -1376,6 +1415,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_show_desk()
 
 func _shot() -> void:
+	get_viewport().gui_disable_input = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1385,4 +1425,210 @@ func _shot() -> void:
 		dest = ProjectSettings.globalize_path("res://shot.png")
 	img.save_png(dest)
 	print("shot ", screen, " -> ", ProjectSettings.globalize_path(dest))
+	get_tree().quit()
+
+const Print := preload("res://scripts/print_shop.gd")
+const RETURN_LINES := {
+	"knows_child": "He asks after the man with the little bottles. You have a name now, of sorts.",
+	"discount": "I put the difference in the boot jar. Another inch of rain and we will need it.",
+	"knows_cup": "My brother used to turn his cup over like that. Keeps the filings out, he said.",
+	"wrapped": "Held through a double shift, that knot of yours. Show me again before you go.",
+	"knows_wife": "She kept buttons in the tonic bottles. Shake that one and you will hear her good coat."
+}
+const USES := ["A night cough", "Long shifts", "Stiff joints", "Before inspection", "Laundry day", "A treat for the little ones", "Company for one", "For the vents"]
+var tray: Control
+var strip: HBoxContainer
+var clock: Label
+var till: Label
+var quota: Label
+var fade: Tween
+var meter: ColorRect
+var shifts: Array[ColorRect] = []
+
+func _fit_out(ui: Control) -> void:
+	tray = _layer(8)
+	tray.hide()
+	strip = HBoxContainer.new()
+	strip.position = Vector2(40, 26)
+	strip.add_theme_constant_override("separation", 5)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(strip)
+	cap.reparent(strip)
+	clock = Print.label(strip, "", Vector2.ZERO, 23)
+	till = Print.label(strip, "", Vector2.ZERO, 23)
+	quota = Print.label(strip, "", Vector2.ZERO, 23)
+	for l in [cap, clock, till, quota, toast]:
+		l.add_theme_constant_override("outline_size", 0)
+		l.add_theme_color_override("font_color", Print.BRASS if l == cap else Print.PAPER)
+		l.add_theme_stylebox_override("normal", Print.stock(Print.INK, Print.BRASS if l == cap else Print.SEA))
+	for i in 4:
+		var tick := ColorRect.new()
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clock.add_child(tick)
+		tick.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		tick.offset_left = 12 + i * 62
+		tick.offset_right = tick.offset_left + 58
+		tick.offset_top = -4
+		shifts.append(tick)
+	meter = ColorRect.new()
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.color = Color("81dabe")
+	quota.add_child(meter)
+	meter.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	meter.offset_top = -4
+	cap.add_theme_font_size_override("font_size", 24)
+	toast.position = Vector2(40, 991)
+	toast.size = Vector2(1470, 58)
+	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dlg_text.add_theme_stylebox_override("normal", Print.stock(Color("10252aef"), Print.BRASS, 9))
+	dlg_text.add_theme_constant_override("outline_size", 0)
+	for i in HOTSPOTS.size():
+		var tag := Print.label(desk_layer, ["ROUTE MAP", "LEDGER", "SAMPLES", "RESIDENTS", "END DAY", "CASH"][i], [Vector2(282,347), Vector2(1270,507), Vector2(165,900), Vector2(1430,912), Vector2(1610,166), Vector2(1210,860)][i], 21)
+		tag.add_theme_stylebox_override("normal", Print.stock(Print.INK, Print.BRASS))
+		var b := desk_targets[i]
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.mouse_entered.connect(func(): tag.add_theme_stylebox_override("normal", Print.stock(Print.SEA, Print.PAPER)))
+		b.mouse_exited.connect(func(): tag.add_theme_stylebox_override("normal", Print.stock(Print.INK, Print.BRASS)))
+
+func _update_strip() -> void:
+	strip.visible = cap.visible
+	var hours := clampi(4 - int(st.hour), 0, 4)
+	for i in 4:
+		shifts[i].color = Print.BRASS if i < hours else Print.SEA
+	meter.anchor_right = clampf(float(st.delivered)/float(st.quota), 0, 1)
+	clock.text = "W%02d   /   DAY %02d     %d h left" % [st.week, st.day, hours]
+	till.text = "CASH   %.2f" % st.pocket
+	quota.text = "QUOTA   %.2f / %.2f" % [st.delivered, st.quota]
+	quota.add_theme_color_override("font_color", Color("91e7ba") if st.delivered >= st.quota else Print.PAPER)
+
+func _tray(title: String, subtitle: String) -> void:
+	for child in tray.get_children():
+		tray.remove_child(child)
+		child.queue_free()
+	tray.show()
+	var shade := ColorRect.new()
+	shade.color = Color("07151be0")
+	shade.size = Vector2(1920,1080)
+	tray.add_child(shade)
+	Print.label(tray, title, Vector2(148,119), 44, Print.BRASS)
+	Print.label(tray, subtitle, Vector2(150,189), 25)
+	var close := _opt("Close    /    Esc", _show_desk)
+	close.custom_minimum_size = Vector2(200,55)
+	close.position = Vector2(1565,136)
+	tray.add_child(close)
+
+func _show_case() -> void:
+	_tray("WALKER & SONS    /    SAMPLE CASE", "Selling price and stock on hand. Choose a resident at the radio to make a call.")
+	for i in GOODS.size():
+		var g: Dictionary = GOODS[i]
+		var pos := Vector2(150 + (i % 4) * 410, 264 + floori(i / 4.0) * 360)
+		var card := Panel.new()
+		card.position = pos
+		card.size = Vector2(382,330)
+		card.add_theme_stylebox_override("panel", Print.stock(Color("fff5dd"), Print.BRASS))
+		tray.add_child(card)
+		var item := TextureRect.new()
+		item.texture = Print.art(i)
+		item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		item.position = Vector2(92,7)
+		item.size = Vector2(198,198)
+		card.add_child(item)
+		Print.label(card, g.name, Vector2(24,208), 26, Print.INK)
+		Print.label(card, USES[i], Vector2(24,245), 21, Print.SEA)
+		Print.label(card, "%.2f     /     %d in case" % [g.price,st.stock[g.id]], Vector2(24,284), 23, Color("993a21"))
+
+func _show_comms() -> void:
+	_tray("RING 03    /    RESIDENTS", "Select a berth to knock. The radio carries voices farther than the lift.")
+	for i in st.people.size():
+		var p: Dictionary = st.people[i]
+		var b := Button.new()
+		Print.button(b)
+		b.position = Vector2(150 + i * 328,285)
+		b.size = Vector2(304,625)
+		tray.add_child(b)
+		var face := TextureRect.new()
+		face.texture = load("res://art/por/%s.png" % p.por)
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.size = Vector2(280,420)
+		face.position = Vector2(12,8)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(face)
+		var ticket := Print.label(b, "BERTH %02d\n%s\n%s\nOwed   %.2f" % [p.berth,p.name,_condition(p),p.owes], Vector2(10,428), 26, Print.INK)
+		ticket.size = Vector2(284,186)
+		ticket.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ticket.add_theme_stylebox_override("normal",Print.stock(Print.PAPER,Print.SEA))
+		b.pressed.connect(func():
+			tray.hide()
+			door_i = i
+			_goto_place(0))
+
+# A different request is pinned to the junction every week.
+const NOTES := [
+	["tea", 2, "The night porter", "Rok has taken to riding the lift down and up again. He says it saves heating his room. Leave tea for two and I will get him to sit a while.", "At the foot of the lift, two cups knock together as the cage comes to rest."],
+	["soap", 1, "Mrs Pratt", "The laundry shut at noon. I have a basin, four shirts and a child who has just discovered jam. Could you spare a block?", "Four small sleeves wave from a pipe over the landing. The other two shirts are already on somebody."],
+	["salve", 3, "A fitter on B shift", "Dunn has been doing the bolts with his left hand. I can finish his side tonight if you can find him something for the swelling.", "Someone has tightened the loose screw in your case handle. There is a smear of salve on the latch."],
+	["syrup", 0, "M. Venn", "We are sleeping in turns. If you have any balm left, leave it with the porter. Please do not ring.", "For the first time in a month you can hear the little clock behind her door."]
+]
+
+func _notice() -> void:
+	if st.week > NOTES.size():
+		_say_at("Four pale rectangles on the board. The porter has taken the notices home.")
+		return
+	var row: Array = NOTES[clampi(int(st.week)-1,0,3)]
+	dlg_text.text = "%s\n— %s" % [row[4] if st.get("posted",0) == st.week else row[3], row[2]]
+	_clear_opts()
+	var gid: String = row[0]
+	if st.get("posted",0) != st.week:
+		var send := _opt("Leave %s    /    1 hour    /    %d left" % [_good_name(gid), st.stock[gid]], _deliver)
+		send.disabled = st.stock[gid] < 1
+		dlg_opts.add_child(send)
+	dlg_opts.add_child(_opt("Take the lift", func(): _goto_place(4)))
+	dlg_opts.add_child(_opt("Back to the desk", _show_desk))
+
+func _deliver() -> void:
+	var row: Array = NOTES[clampi(int(st.week)-1,0,3)]
+	var gid: String = row[0]
+	if st.week > NOTES.size() or st.stock[gid] <= 0 or st.get("posted",0) == st.week:
+		return
+	st.posted = st.week
+	st.stock[gid] -= 1
+	var p: Dictionary = st.people[row[1]]
+	_note_care(p, "notice")
+	p.trust = mini(5, p.trust + 1)
+	_tick()
+	if screen == "place":
+		_notice()
+
+
+func _route_test() -> void:
+	_reset()
+	for w in 4:
+		st.week = w + 1
+		st.day = w * 7 + 1
+		_goto_place(1)
+		var row: Array = NOTES[w]
+		var n := int(st.stock[row[0]])
+		_deliver()
+		_deliver()
+		_reset()
+		var restored := _load()
+		assert(restored)
+		assert(st.posted == w + 1 and st.stock[row[0]] == n - 1)
+		assert(st.people[row[1]].helped.has("notice"))
+		st.hour = 0
+	_reset()
+	st.day = 7
+	st.delivered = 6
+	_end_day()
+	assert(toast.text.contains("made"))
+	_reset()
+	_goto_place(0)
+	_gift(0,"tea")
+	assert(st.stock.tea == 5 and st.stock.syrup == 6)
+	_beat_take(1,st.people[1].beat.opts[1])
+	assert(is_equal_approx(_quote(1,GOODS[4]),0.25))
+	_show_comms()
+	(tray.get_child(6) as Button).pressed.emit()
+	assert(at_who == 2 and screen == "place" and not tray.visible)
+	print("ROUTE PASS")
 	get_tree().quit()

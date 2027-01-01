@@ -1,123 +1,75 @@
 # Blue Blood
 
-> **Status: in development.** A Godot 4 vertical slice, not a finished game. The five screens and the weekly quota run end to end; what comes after the first week does not yet, the endings are open work, and the art is a first pass.
+**Four weeks on a freight ring. Five doors. One case of remedies.**
 
-A door-to-door salesman on a freight habitat. You carry a case of small remedies,
-a leather book, and a weekly quota. People pay when they can and owe you when they
-cannot, and the chalk in your book does not fade.
+![Mara Venn at berth 12, under the yellow light of the corridor](docs/gallery/door.webp)
 
-The story keeps the shape of Alice Munro's *Walker Brothers Cowboy* — the route, the
-credit, the small dignities — moved onto a working ring station.
+Mara has money for rent. Her child has a cough. You have six bottles of balm and four hours before the end of your shift. What do you write in the book?
 
-## Screens
+*Blue Blood* is a playable narrative trading game in development for Godot 4.7. It takes the travelling salesman, the credit and the small dignities of Alice Munro’s *Walker Brothers Cowboy* into orbit.
 
-| screen | what it is |
+## Morning rounds
+
+![The painted desk with a route chart, sample case, radio, coins, ledger and coffee](docs/gallery/desk.webp)
+
+Start with the **radio** to knock on a particular door, or unfold the **map** to explore the ring. The four brass marks count down your working hours. The green line tracks the money collected against this week’s quota. Your pocket starts with six credits. None of that counts toward the quota.
+
+| The route | Voices on the radio |
 | --- | --- |
-| **Desk** | the hub. One painted still; every object on it is a hot spot |
-| **Map** | the route map opened flat; five places, each on a spur |
-| **Door** | an empty painted corridor with one resident standing in it, dialogue and choices |
-| **Case** | what is in the sample case, offered to whoever is at the door |
-| **Ledger** | the painted book, live numbers on the ruled lines |
+| ![Five destinations on the freight ring](docs/gallery/map.webp) | ![Resident portraits, berths and outstanding balances](docs/gallery/radio.webp) |
 
-![desk](docs/screen_desk.png)
-![door](docs/screen_door.png)
-![case](docs/screen_case.png)
-![map](docs/screen_map.png)
-![ledger](docs/screen_ledger.png)
+## What’s in the case?
 
-The cast, on one canvas:
+![Eight illustrated goods with their uses, prices and remaining stock](docs/gallery/samples.webp)
 
-![cast](docs/cast.png)
+Listen before you offer anything. A sale that answers a need builds trust when the household can pay. If they cannot, the full price goes on their slate. You can ask for the balance on a later call. A bad guess costs trust and an hour.
 
-## Rules
+| At the door | At the trade bay |
+| --- | --- |
+| ![Choosing between a sale and a gift](docs/gallery/pitch.webp) | ![The depot clerk offers two units at a time against the company account](docs/gallery/bay.webp) |
 
-- Eight goods, each with a price and the needs it answers.
-- Five residents, each with cash, trust, a debt, their own doorway and their own voice.
-- Reading the room is the game: a good that answers a need sells, a wrong guess costs trust.
-- They pay in coin when the tin has anything in it and owe you when it does not.
-- Debt can be asked for at the door. Whether they pay depends on trust and luck.
-- They work, so money comes back: every night their pockets refill a little.
-- Four hours to a day, seven days to a week. Quota is 6.00 the first week, +2.00 after.
-- The week closes with a verdict: the number is made, or the shortfall goes in a letter.
+Choose a gift to leave a particular item without charging. The depot supplies pairs on credit, up to one and a half times the weekly quota. Sales attempts, gifts, collection attempts, deliveries and successful restocks each take one hour. Walking and listening are free.
 
+## The second cup
 
+![Rok stands in a blanket beside a candlelit room and an upturned cup](docs/gallery/beat.webp)
 
-## The neighbourhood
+Each household has a scene on a return visit. Ask Rok about the cup and he may tell you about his brother on a later round. Promise the Pratts a discount and their prices drop by five cents apiece.
 
-The route is not only a quota. Every household has a care score, raised when you
-answer one of the needs they actually have: medicine for the sick child, a blanket,
-tea for the man who has been alone too long.
+Every week there is a new note at **the Junction**. The porter wants tea for two. Later, someone needs help with laundry, a fitter’s swollen hand and a quiet delivery to a sickroom. Each note can be filled once that week. Come back to see what changed.
 
-- 0 needs answered — *cold*
-- 1 — *barely holding*
-- 2 — *steadier*
-- 3 or more — *looked after*
+| A warmer Junction | What the company sees |
+| --- | --- |
+| ![The night porter’s request beside a replanted bench, shown with the care preview](docs/gallery/hub.webp) | ![The handwritten ledger with weekly request, balances and calls](docs/gallery/ledger.webp) |
 
-The score is not a number on the screen. It shows up as their wages (a household that
-is looked after earns more, and therefore pays you more), as the words the comms panel
-uses for them, and as the junction itself: once the average rises past 1.5 the corridor
-painting changes to a version where somebody has put a blanket on the bench, planted
-three tins of greenery, filled the notice board and wired in a second lamp.
+A household remembers distinct needs met, a gift and a notice filled. Better care improves nightly earnings. At an average of 1.5, plants and a blanket appear at the Junction. The radio reports how each household is doing. At the end of week four you see how you left the ring.
 
-After four weeks the run closes with a page listing every household and what it became,
-and one line about how much of the ring is warmer than it was.
+## Play
 
-## Dialogue
+1. Open `project.godot` in Godot 4.7, let the artwork import and press **F5**.
+2. Click the desk objects or the marked destinations. **Esc** returns to the desk. The mug ends the day early.
+3. Collect 6, 8, 10 and 12 credits across successive seven-day weeks. Unpaid promises count only when collected.
 
-Every resident has depth rather than a single line.
+The route autosaves to `user://blueblood_save.json`. The ledger asks for confirmation before starting over. Older saves load with defaults for any household history they did not record.
 
-- Four rotating greetings, chosen by how many times you have knocked.
-- A separate remark for each need a good answers, so the same bottle lands
-  differently in five rooms.
-- One personal scene per resident, triggered on a later visit, with two choices
-  that move trust and set a flag (the child behind the curtain, the second cup on
-  Rok's crate, Dunn's badly wrapped hand, the empty tonic bottle on Halloran's shelf).
-- Distinct voices for paid, owed, refused and asked-for-money moments.
+## Art and interface
 
-![beat](docs/screen_beat.png)
+The desk, map and book remain painted objects. Separate portraits stand over empty corridor paintings. The sample atlas in [art/ui/goods.png](art/ui/goods.png) supplies the same eight illustrations to the case, door and depot. [Print Shop](scripts/print_shop.gd) shares the ink, brass and paper treatments. The gallery uses 1920 × 1080 in-engine captures. The Junction image uses the late-care preview.
 
-## Saving
+Three interface references informed the design. [Citizen Sleeper](https://howtomakeanrpg.com/r/a/case-study-citizen-sleeper.html) keeps a limited daily action budget visible. [Strange Horticulture](https://www.pcgamer.com/strange-horticulture-review/) rewards looking between an illustrated book and a map. [Papers, Please](https://play.google.com/store/apps/details?id=com.llc3909.papersplease) makes the tools of a job the means of making decisions. In Blue Blood you can read the clock while choosing a bottle, compare it with the picture in the case and open the ledger to see who still owes you.
 
-- Autosaves to `user://blueblood_save.json` after every sale, gift, collection,
-  restock and day end, and again on any story choice.
-- The game continues from the save on launch.
-- "burn the book and start again" on the ledger page wipes it and starts a new run.
+## Checks and captures
 
-## Controls
+Run from the repository after import. Replace `godot` with the path to your executable if needed.
 
-- Mouse only. Hover an object on the desk to see what it is, click to open it.
-- `Esc` returns to the desk.
-
-## Art
-
-Every surface is a painted image in `art/` — the interface is not drawn in code.
-
-- The desk, the route map and the ledger are single stills.
-- Corridors are painted empty; residents are separate portraits on a magenta ground,
-  keyed to alpha and normalised to one canvas (1024x1536, figure 88% of the height,
-  feet on the bottom edge) so a face can never drift between rooms.
-- A painted gradient plate (`art/ui/scrim_bottom.png`) carries the dialogue so the words
-  read over any background without a box around them.
-- The three approved references live in `art/ref/`, with `PLAN.md` beside them.
-
-## Running
-
-Open the folder in Godot 4.7 and press Play.
-
-Headless checks:
-
-```
-Godot --path . --resolution 1920x1080 -- --shot          # the desk
-Godot --path . --resolution 1920x1080 -- --shot --map     # the map
-Godot --path . --resolution 1920x1080 -- --shot --who=2   # a resident at their door
-Godot --path . --resolution 1920x1080 -- --shot --pitch   # the case
-Godot --path . --resolution 1920x1080 -- --shot --ledger  # the book
-Godot --headless --path . -- --flowtest                   # two weeks of knocking, with assertions
-Godot --headless --path . -- --savetest                   # save -> reset -> load round trip
-Godot --headless --path . -- --playtest                   # every screen and action, end to end
-Godot --path . -- --clicktest                             # real mouse events on every desk hot spot
+```sh
+godot --headless --import
+godot --headless -- --clicktest
+godot --headless -- --playtest
+godot --headless -- --flowtest
+godot --headless -- --savetest
+godot --headless -- --routetest
+godot --resolution 1920x1080 -- --shot --pitch
 ```
 
-`--flowtest` plays fourteen days automatically and fails on negative stock, negative
-cash, a total owed that does not match the sum of debts, or weeks that do not advance.
-It currently reports `PASS (0 failures)`.
+The tests use temporary data or suppress saving. Captures write `shot.png` to the project root without loading a player save. Swap `--pitch` for `--samples`, `--radio`, `--map`, `--place`, `--bay`, `--beat=2`, `--care=2` or `--ledger`. Omit the last argument for the desk.
