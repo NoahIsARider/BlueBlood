@@ -73,11 +73,6 @@ A household remembers distinct needs met, a gift and a notice filled. Better car
 
 The route autosaves to `user://blueblood_save.json`. The ledger asks for confirmation before starting over. Older saves load with defaults for any household history they did not record.
 
-## Art and interface
-
-The desk, map and book remain painted objects. Separate portraits stand over empty corridor paintings. The sample atlas in [art/ui/goods.png](art/ui/goods.png) supplies the same eight illustrations to the case, door and depot. [Print Shop](scripts/print_shop.gd) shares the ink, brass and paper treatments. The gallery uses 1920 × 1080 in-engine captures. The Junction image uses the late-care preview.
-
-Three interface references informed the design. [Citizen Sleeper](https://howtomakeanrpg.com/r/a/case-study-citizen-sleeper.html) keeps a limited daily action budget visible. [Strange Horticulture](https://www.pcgamer.com/strange-horticulture-review/) rewards looking between an illustrated book and a map. [Papers, Please](https://play.google.com/store/apps/details?id=com.llc3909.papersplease) makes the tools of a job the means of making decisions. In Blue Blood you can read the clock while choosing a bottle, compare it with the picture in the case and open the ledger to see who still owes you.
 
 ## Checks and captures
 
