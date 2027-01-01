@@ -30,6 +30,27 @@ Listen before you offer anything. A sale that answers a need builds trust when t
 
 Choose a gift to leave a particular item without charging. The depot supplies pairs on credit, up to one and a half times the weekly quota. Sales attempts, gifts, collection attempts, deliveries and successful restocks each take one hour. Walking and listening are free.
 
+## Market Office × [MankiwEcoLab](https://github.com/NoahIsARider/MankiwEcoLab)
+
+Click the **coins** on the desk to open a weekly public order. The washroom guild wants soap, the lift crew needs bait, the canteen serves tea and the inspection line buys breath tabs. Each order affects people outside the sale.
+
+![A four-block soap order with a six-cent subsidy and a breakdown of social welfare](docs/gallery/market.webp)
+
+Try changing the subsidy on the first order. Without it, three blocks sell for 0.30 each. With a 0.06 subsidy, the buyer pays 0.26 per block and you receive 0.32. Four blocks change hands. The extra laundry benefits six families, but you will have fewer samples for your rounds.
+
+**Signing is final for the week.** The order takes one hour and the full quantity shown. Seller receipts count toward cash and quota. The station covers subsidies and keeps taxes. Check the ledger for receipts and reopen the coins to review a signed order. The final report totals welfare across completed orders only. Household care is tracked separately.
+
+<details>
+<summary>How the economics works · Chapter 10</summary>
+
+The [externality model](https://github.com/NoahIsARider/MankiwEcoLab/blob/e36b9255677f1be0a488becd44f419a21248ce46/micro/externality.py) generates all twelve outcomes offline. In cents, for list price P and quantity Q, demand is P + 12 − 4Q and supply is P − 6 + 2Q. The station applies zero, half or all of the 12-cent spillover per unit. Soap and tea have external benefits. Bait and disposable tablet wrappers impose costs.
+
+Total welfare adds buyer surplus, seller surplus, net station revenue and the effect on neighbours. Welfare lost measures the gap from the efficient quantity. The estimates describe a fictional public market. They do not price the five households’ personal stories.
+
+To reproduce the data, check out MankiwEcoLab at the linked revision alongside BlueBlood. Run `python scripts/build_market.py ../MankiwEcoLab --check` from BlueBlood. Omit `--check` to regenerate the table. Playing requires neither Python nor a network connection.
+
+</details>
+
 ## The second cup
 
 ![Rok stands in a blanket beside a candlelit room and an upturned cup](docs/gallery/beat.webp)
@@ -69,7 +90,8 @@ godot --headless -- --playtest
 godot --headless -- --flowtest
 godot --headless -- --savetest
 godot --headless -- --routetest
+godot --headless -- --markettest
 godot --resolution 1920x1080 -- --shot --pitch
 ```
 
-The tests use temporary data or suppress saving. Captures write `shot.png` to the project root without loading a player save. Swap `--pitch` for `--samples`, `--radio`, `--map`, `--place`, `--bay`, `--beat=2`, `--care=2` or `--ledger`. Omit the last argument for the desk.
+The tests use temporary data or suppress saving. Captures write `shot.png` to the project root without loading a player save. Swap `--pitch` for `--market`, `--samples`, `--radio`, `--map`, `--place`, `--bay`, `--beat=2`, `--care=2` or `--ledger`. Omit the last argument for the desk.

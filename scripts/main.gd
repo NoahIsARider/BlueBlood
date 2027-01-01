@@ -130,7 +130,7 @@ const HOTSPOTS := [
 	{"id": "case", "r": Rect2(0.010, 0.445, 0.295, 0.535), "label": "the case"},
 	{"id": "comms", "r": Rect2(0.720, 0.680, 0.150, 0.250), "label": "who is home"},
 	{"id": "mug", "r": Rect2(0.800, 0.005, 0.190, 0.215), "label": "end the day"},
-	{"id": "coin", "r": Rect2(0.600, 0.660, 0.115, 0.245), "label": "what you have"},
+	{"id": "coin", "r": Rect2(0.600, 0.660, 0.115, 0.245), "label": "market office"},
 ]
 
 var st := {}
@@ -161,7 +161,7 @@ var door_i := 0
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var testing := args.has("--selftest") or args.has("--flowtest") or args.has("--shot") or args.has("--clicktest")
-	if args.has("--playtest") or args.has("--savetest") or args.has("--routetest"):
+	if args.has("--playtest") or args.has("--savetest") or args.has("--routetest") or args.has("--markettest"):
 		save_path = "res://.godot/blueblood_test_%d.json" % OS.get_process_id()
 		testing = false
 	suppress_save = testing
@@ -171,7 +171,9 @@ func _ready() -> void:
 	_build()
 	_show_desk()
 	for a in args:
-		if a == "--samples":
+		if a == "--market":
+			_show_market(1)
+		elif a == "--samples":
 			_show_case()
 		elif a == "--radio":
 			_show_comms()
@@ -218,6 +220,8 @@ func _ready() -> void:
 		elif a == "--pitch":
 			_goto_place(0)
 			_pitch(at_who)
+	if args.has("--markettest"):
+		_market_test()
 	if args.has("--routetest"):
 		_route_test()
 	if args.has("--playtest"):
@@ -572,7 +576,7 @@ func _reset() -> void:
 	var stock := {}
 	for g in GOODS:
 		stock[g["id"]] = 6
-	st = {"day": 1, "hour": 0, "week": 1, "quota": 6.0, "delivered": 0.0,
+	st = {"orders": [-1,-1,-1,-1], "day": 1, "hour": 0, "week": 1, "quota": 6.0, "delivered": 0.0,
 		"pocket": 6.0, "advanced": 0.0, "stock": stock, "people": PEOPLE.duplicate(true), "ledger": []}
 	for p in st["people"]:
 		p["visits"] = 0
@@ -648,7 +652,7 @@ func _save() -> void:
 	for p in st["people"]:
 		people.append({"id": p["id"], "cash": p["cash"], "trust": p["trust"], "owes": p["owes"],
 			"visits": p["visits"], "beat_done": p["beat_done"], "flags": p["flags"], "helped": p["helped"]})
-	var data := {"version": 2, "posted": st.get("posted", 0), "day": st["day"], "hour": st["hour"], "week": st["week"],
+	var data := {"version": 3, "orders": st.orders, "posted": st.get("posted", 0), "day": st["day"], "hour": st["hour"], "week": st["week"],
 		"quota": st["quota"], "delivered": st["delivered"], "pocket": st["pocket"],
 		"stock": st["stock"], "people": people, "ledger": st["ledger"],
 		"advanced": st.get("advanced", 0.0), "ended": st.get("ended", false)}
@@ -672,6 +676,10 @@ func _load() -> bool:
 	if typeof(data) != TYPE_DICTIONARY:
 		return false
 	_reset()
+	var orders = data.get("orders",[])
+	if orders is Array:
+		for i in mini(4,orders.size()):
+			st.orders[i] = clampi(int(orders[i]),-1,2)
 	st["posted"] = int(data.get("posted", 0))
 	st["ended"] = bool(data.get("ended", false))
 	st["day"] = int(data.get("day", 1))
@@ -748,7 +756,7 @@ func _desk_action(id: String) -> void:
 		"mug":
 			_end_day()
 		"coin":
-			_say("pocket %.2f, and %.2f still short this week." % [st["pocket"], max(0.0, float(st["quota"]) - float(st["delivered"]))])
+			_show_market()
 
 func _show_desk() -> void:
 	if fade:
@@ -869,6 +877,14 @@ func _show_end() -> void:
 	else:
 		lines.append("The book is full of names and the rooms are the same. You sold things. That is all you did.")
 	lines.append("")
+	var welfare := 0
+	var count := 0
+	for i in st.orders.size():
+		if st.orders[i] >= 0:
+			count += 1
+			welfare += int(Market.receipt(i+1,st.orders[i]).welfare)
+	if count:
+		lines.append("Public orders filled    %d / 4     •     Net welfare on those orders    %+.2f" % [count,welfare/100.0])
 	lines.append("The company has posted a new quota to your desk. It does not know any of this.")
 	end_body.text = "
 ".join(lines)
@@ -1373,6 +1389,13 @@ ADVANCED   %.2f" % [
 		var note: Array = NOTES[int(st.week)-1]
 		var status := "Delivered" if st.get("posted",0) == st.week else "At the junction"
 		led_left.text += "\n\nBOARD   /   %s\n%s\n%s" % [status, note[2], _good_name(note[0])]
+	led_left.text += "\n\nMARKET"
+	for i in st.orders.size():
+		if st.orders[i] >= 0:
+			var deal := Market.receipt(i+1,st.orders[i])
+			led_left.text += "\nW%d    %d units    +%.2f" % [i+1,deal.q,deal.seller*deal.q/100.0]
+		elif i+1 == st.week:
+			led_left.text += "\nW%d    Open at the coins" % st.week
 	led_right.text += "\n\nCALLS"
 	for person in st.people:
 		led_right.text += "\n%02d    %s    %d" % [person.berth,person.name,person.visits]
@@ -1483,7 +1506,7 @@ func _fit_out(ui: Control) -> void:
 	dlg_text.add_theme_stylebox_override("normal", Print.stock(Color("10252aef"), Print.BRASS, 9))
 	dlg_text.add_theme_constant_override("outline_size", 0)
 	for i in HOTSPOTS.size():
-		var tag := Print.label(desk_layer, ["ROUTE MAP", "LEDGER", "SAMPLES", "RESIDENTS", "END DAY", "CASH"][i], [Vector2(282,347), Vector2(1270,507), Vector2(165,900), Vector2(1430,912), Vector2(1610,166), Vector2(1210,860)][i], 21)
+		var tag := Print.label(desk_layer, ["ROUTE MAP", "LEDGER", "SAMPLES", "RESIDENTS", "END DAY", "MARKET"][i], [Vector2(282,347), Vector2(1270,507), Vector2(165,900), Vector2(1430,912), Vector2(1610,166), Vector2(1174,860)][i], 21)
 		tag.add_theme_stylebox_override("normal", Print.stock(Print.INK, Print.BRASS))
 		var b := desk_targets[i]
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1631,4 +1654,83 @@ func _route_test() -> void:
 	(tray.get_child(6) as Button).pressed.emit()
 	assert(at_who == 2 and screen == "place" and not tray.visible)
 	print("ROUTE PASS")
+	get_tree().quit()
+
+const Market := preload("res://scripts/market.gd")
+
+func _show_market(level := 0) -> void:
+	var week := int(st.week)
+	if week > Market.Book.WEEKS.size():
+		_say("All four orders have closed. The ring office is dark.")
+		return
+	var saved := int(st.orders[week-1])
+	if saved >= 0:
+		level = saved
+	var gid: String = Market.Book.WEEKS[week-1].good
+	_tray("RING 03    /    MARKET OFFICE     •     WEEK %02d" % week,
+		"One public order per week. Compare terms before signing. Your case supplies the entire order.")
+	for i in GOODS.size():
+		if GOODS[i].id == gid:
+			Market.build(tray, week, GOODS[i], i, st.stock[gid], level, saved >= 0, _show_market, _sign_order)
+			return
+
+func _sign_order(week: int, level: int) -> void:
+	if week != st.week or week < 1 or week > 4 or level < 0 or level > 2 or st.orders[week-1] >= 0:
+		return
+	var deal := Market.receipt(week,level)
+	var gid: String = Market.Book.WEEKS[week-1].good
+	if st.stock[gid] < deal.q:
+		return
+	var amount: float = deal.q * deal.seller / 100.0
+	st.stock[gid] -= deal.q
+	st.pocket += amount
+	st.delivered += amount
+	st.orders[week-1] = level
+	tray.hide()
+	_tick()
+	if st.hour != 0:
+		_show_market(level)
+
+func _market_test() -> void:
+	for week in range(1,5):
+		for level in 3:
+			_reset()
+			st.week = week
+			st.day = 7*(week-1)+1
+			var deal := Market.receipt(week,level)
+			var gid: String = Market.Book.WEEKS[week-1].good
+			_desk_action("coin")
+			var tab := tray.get_child(5+level) as Button
+			tab.pressed.emit()
+			st.stock[gid] = deal.q-1
+			_sign_order(week, level)
+			assert(st.hour == 0 and st.orders[week-1] == -1)
+			st.stock[gid] = 6
+			var submit := tray.get_child(9) as Button
+			assert(not submit.disabled)
+			submit.pressed.emit()
+			_sign_order(week, level)
+			_reset()
+			var loaded := _load()
+			assert(loaded and st.orders[week-1] == level and st.hour == 1)
+			assert(st.stock[gid] == 6-deal.q)
+			assert(is_equal_approx(st.delivered,deal.seller*deal.q/100.0))
+			assert(is_equal_approx(st.pocket,6.0+st.delivered))
+			assert(deal.welfare == deal.cs+deal.ps+deal.public+deal.spill)
+			assert(deal.welfare+deal.loss == Market.receipt(week,2).welfare)
+	_reset()
+	st.day = 7
+	st.hour = 3
+	st.delivered = 5.0
+	_sign_order(1,2)
+	assert(st.week == 2 and st.hour == 0 and st.delivered == 0 and toast.text.contains("made"))
+	assert(not tray.visible and st.orders[1] == -1)
+	_sign_order(1,1)
+	assert(st.hour == 0)
+	st.week = 4
+	st.day = 28
+	st.hour = 3
+	_sign_order(4,2)
+	assert(screen == "ending" and not tray.visible and end_body.text.contains("Public orders"))
+	print("MARKET PASS")
 	get_tree().quit()
